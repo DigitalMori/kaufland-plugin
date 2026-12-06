@@ -21,7 +21,7 @@ Requests are signed with HMAC-SHA256 (`Shop-Client-Key`, `Shop-Timestamp`, `Shop
 - `POST /orders/{order_id}/shipment` (optional body `{"carrier", "tracking_number"}`) calls `PATCH /order-units/{id}/send` for every unit of the order. Without a body the carrier and tracking code come from the carrier plugin that shipped the order (the core's shipment tracking hook), then from the *Default carrier code* setting. Idempotent per unit.
 
 ## Limits and gaps
-- **No hook on order status changes in the core port**: shipment confirmation is not pushed when an order becomes *shipped*; staff (or a script) call the shipment endpoint. The back office page does not yet have a button for it.
+- **Automatic shipment confirmation:** the plugin subscribes to the core's `order.status_changed` event; when a Kaufland order becomes *shipped* it confirms carrier and tracking to Kaufland (idempotent per unit). Failures are only logged, never raised into the order flow, and the call runs inside the status-change request. Without a tracking code nothing is sent: staff can retry with the shipment endpoint.
 - **Stock sync is not implemented**: the core exposes no stock-reading port to plugins, and Kaufland's `PATCH /units/{id}` needs Kaufland's own unit id per offer. `KauflandClient.set_unit_stock` exists but nothing calls it.
 - Polling is the only way to receive orders (no webhooks). Orders are imported in the store currency only (PLN/CZK storefronts need a store in that currency).
 - Cancellations and returns on Kaufland are not mirrored.

@@ -258,3 +258,60 @@ def test_shipment_errors(db):
     with pytest.raises(KauflandShipmentError, match="refused"):
         ShipmentConfirmer(refuse, KauflandOrderUnitRepository(db), lambda o: None, "DHL", lambda: NOW).confirm(order_id, tracking_number="T")
     assert _confirmer(db, [], carrier="gls").confirm(order_id, tracking_number="T").carrier == "GLS"
+
+
+def test_plugin_listens_to_status_changes_and_stops_on_uninstall():
+    class Bus:
+        handlers = []
+
+        def subscribe(self, name, handler):
+            self.handlers.append((name, handler))
+
+        def unsubscribe(self, name, handler):
+            self.handlers.remove((name, handler))
+
+    bus = Bus()
+    runtime.subscribe(bus)
+    assert bus.handlers == [("order.status_changed", runtime.on_status_changed)]
+    runtime.unsubscribe(bus)
+    assert bus.handlers == []
+
+
+def _patch_core(monkeypatch, confirmed, has_units=True, error=None):
+    from contextlib import contextmanager
+
+    @contextmanager
+    def uow():
+        yield SimpleNamespace(session=object())
+
+    def confirm(order_id):
+        if error:
+            raise error
+        confirmed.append(order_id)
+
+    monkeypatch.setattr(runtime.core, "unit_of_work", uow)
+    monkeypatch.setattr(runtime.core, "plugin_enabled", lambda session: True)
+    monkeypatch.setattr(runtime.core, "config_of", lambda session: SimpleNamespace(configured=True))
+    monkeypatch.setattr(runtime, "KauflandOrderUnitRepository", lambda session: SimpleNamespace(for_order=lambda oid: [1] if has_units else []))
+    monkeypatch.setattr(runtime, "confirmer_for", lambda session, config: SimpleNamespace(confirm=confirm))
+
+
+def test_a_shipped_kaufland_order_is_confirmed_automatically(monkeypatch):
+    confirmed = []
+    _patch_core(monkeypatch, confirmed)
+    runtime.on_status_changed(order_id=7, new_status="processing")
+    assert confirmed == []
+    runtime.on_status_changed(order_id=7, new_status="shipped")
+    assert confirmed == [7]
+
+
+def test_orders_not_from_kaufland_are_ignored_and_failures_never_raise(monkeypatch, caplog):
+    confirmed = []
+    _patch_core(monkeypatch, confirmed, has_units=False)
+    runtime.on_status_changed(order_id=7, new_status="shipped")
+    assert confirmed == [] and not caplog.records
+    _patch_core(monkeypatch, confirmed, error=KauflandShipmentError("no tracking"))
+    runtime.on_status_changed(order_id=7, new_status="shipped")  # logged, not raised
+    _patch_core(monkeypatch, confirmed, error=RuntimeError("boom"))
+    runtime.on_status_changed(order_id=7, new_status="shipped")
+    assert confirmed == []

@@ -1,6 +1,7 @@
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter
+from sqlalchemy.orm import Session
 
 from app.core.background import PeriodicJob
 from app.core.i18n import N_
@@ -21,6 +22,12 @@ class KauflandPlugin(BasePlugin):
     version = "1.0.0"
     description = "Import Kaufland Global Marketplace orders into ZenShop and confirm shipments with the tracking number."
     author = "ZenShop Team"
+
+    def __init__(self) -> None:
+        runtime.subscribe()
+
+    def on_uninstall(self, session: Session) -> None:
+        runtime.unsubscribe()
 
     def get_models(self) -> List[Any]:
         return [KauflandSyncStateORM, KauflandOrderUnitORM]

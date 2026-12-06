@@ -10,12 +10,10 @@ from app.core.permissions import require_permission
 from app.db.session import get_db
 from app.plugins.kaufland import core_adapter as core
 from app.plugins.kaufland import runtime
-from app.plugins.kaufland.client import KauflandClient
 from app.plugins.kaufland.config import KauflandConfig
 from app.plugins.kaufland.errors import KauflandNotConfiguredError, KauflandShipmentError
-from app.plugins.kaufland.repository import KauflandOrderUnitRepository, KauflandSyncStateRepository
+from app.plugins.kaufland.repository import KauflandSyncStateRepository
 from app.plugins.kaufland.shipping import ShipmentConfirmer
-from app.core.utils import utc_now
 
 router = APIRouter(prefix="/kaufland", tags=["Plugin: Kaufland"])
 
@@ -32,10 +30,7 @@ def get_kaufland_config(db: Session = Depends(get_db)) -> KauflandConfig:
 
 
 def get_shipment_confirmer(config: KauflandConfig = Depends(get_kaufland_config), db: Session = Depends(get_db)) -> ShipmentConfirmer:
-    return ShipmentConfirmer(
-        KauflandClient(config).send_order_unit, KauflandOrderUnitRepository(db), core.tracking_lookup(db),
-        config.default_carrier, utc_now,
-    )
+    return runtime.confirmer_for(db, config)
 
 
 def _status_view(config: KauflandConfig, db: Session) -> Dict[str, Any]:
