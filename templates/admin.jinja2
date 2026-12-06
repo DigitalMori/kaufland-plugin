@@ -1,0 +1,47 @@
+{# Kaufland: import orders now and show the last sync result. #}
+<div class="space-y-5" id="kfAdmin">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-lg font-semibold text-white flex items-center gap-2"><i class="ti ti-building-store"></i> {{ _('Kaufland') }}</h1>
+            <p class="text-xs text-slate-400 mt-1">{{ _('Orders placed on Kaufland are imported as paid marketplace orders and their stock is deducted.') }}</p>
+        </div>
+        <button type="button" id="kfRun" class="px-3 py-2 text-xs rounded-md border border-white/15 text-slate-200 hover:bg-white/5"><i class="ti ti-download"></i> {{ _('Import orders now') }}</button>
+    </div>
+    <div id="kfStats" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+    <p id="kfInfo" class="text-xs text-slate-400"></p>
+    <p id="kfNotice" class="text-xs text-slate-300 min-h-[1rem]" role="status"></p>
+</div>
+<script nonce="{{ script_nonce() }}">
+(function kauflandAdmin() {
+  'use strict';
+  var BASE = '/api/v1/plugins/kaufland/';
+  var stats = document.getElementById('kfStats'), info = document.getElementById('kfInfo'), notice = document.getElementById('kfNotice');
+  function card(label, value) {
+    var d = document.createElement('div'); d.className = 'rounded-lg border border-white/10 p-3';
+    var v = document.createElement('div'); v.className = 'text-lg font-semibold text-white'; v.textContent = value;
+    var l = document.createElement('div'); l.className = 'text-[11px] text-slate-400'; l.textContent = label;
+    d.appendChild(v); d.appendChild(l); return d;
+  }
+  function show(s) {
+    if (!s.configured) { notice.textContent = {{ _('Set the Kaufland keys in the plugin settings first.') | tojson }}; }
+    stats.replaceChildren(
+      card({{ _('Imported') | tojson }}, s.imported || 0), card({{ _('Already imported') | tojson }}, s.duplicates || 0),
+      card({{ _('Skipped') | tojson }}, s.skipped || 0), card({{ _('Failed') | tojson }}, s.failed || 0));
+    var parts = [];
+    if (s.last_run_at) parts.push({{ _('Last run') | tojson }} + ': ' + s.last_run_at);
+    if (s.unmatched_skus && s.unmatched_skus.length) parts.push({{ _('Unknown SKUs') | tojson }} + ': ' + s.unmatched_skus.join(', '));
+    if (s.error) parts.push({{ _('Error') | tojson }} + ': ' + s.error);
+    info.textContent = parts.join(' | ');
+  }
+  async function load() {
+    var res = await ZenUI.api.request(BASE + 'status');
+    if (res.ok) show(res.data); else notice.textContent = res.message || '';
+  }
+  document.getElementById('kfRun').addEventListener('click', async function () {
+    notice.textContent = '';
+    var res = await ZenUI.api.request(BASE + 'import', { method: 'POST' });
+    if (res.ok) show(res.data); else notice.textContent = res.message || {{ _('Kaufland request failed.') | tojson }};
+  });
+  load();
+})();
+</script>
